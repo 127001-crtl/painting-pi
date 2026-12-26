@@ -1,5 +1,7 @@
 # Extracting the Fractional Digits of π Using Arbitrary-Precision Arithmetic
 ## Painting Pi
+![Pi hex visualization](pi_hex_fast.png)
+
 ### Overview: 
 This function extracts the first (n) bytes of the fractional part of π using arbitrary-precision arithmetic.
 Rather than calculating individual decimal or hexadecimal digits, it calculates π as a high-precision numerical value, isolates its fractional component, and converts that fraction into a binary integer.
