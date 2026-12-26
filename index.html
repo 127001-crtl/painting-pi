@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pi in Pixels</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101218;
+      color: #f0f1f5;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 40px 20px;
+      background: radial-gradient(ellipse at 18% 0%, #27243d 0, transparent 38%), #101218;
+    }
+
+    main { width: min(1050px, 100%); margin: 0 auto; }
+    header { margin-bottom: 28px; }
+    .eyebrow { color: #b6a3ff; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+    h1 { margin: 8px 0; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -0.05em; }
+    header p { max-width: 700px; margin: 0; color: #a7aab8; line-height: 1.6; }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(290px, 0.9fr); gap: 20px; }
+    .panel { min-width: 0; padding: 20px; border: 1px solid #303341; border-radius: 18px; background: #191b24eF; box-shadow: 0 16px 48px #0003; }
+    .panel h2 { margin: 0 0 14px; font-size: 1rem; }
+    .canvas-wrap { display: grid; place-items: center; padding: 12px; border-radius: 12px; background: #0c0d12; }
+    canvas { display: block; width: min(100%, 512px); height: auto; image-rendering: pixelated; }
+    .readout { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 16px; color: #b4b6c2; font-size: 0.9rem; }
+    .readout strong { color: #fff; font-variant-numeric: tabular-nums; }
+    .color-readout { display: flex; align-items: center; gap: 8px; }
+    .swatch { width: 18px; height: 18px; border: 1px solid #ffffff55; border-radius: 5px; background: #000; }
+    progress { width: 100%; height: 7px; margin-top: 12px; accent-color: #b6a3ff; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+    button { padding: 10px 15px; border: 0; border-radius: 9px; background: #b6a3ff; color: #171322; font: inherit; font-weight: 700; cursor: pointer; }
+    button.secondary { border: 1px solid #414452; background: #252732; color: #f0f1f5; }
+    button:disabled, input:disabled { opacity: 0.5; cursor: wait; }
+    .speed { display: flex; flex: 1; min-width: 190px; align-items: center; gap: 10px; color: #a7aab8; font-size: 0.85rem; }
+    .speed input { width: 100%; accent-color: #b6a3ff; }
+    .status { min-height: 1.4em; margin: 12px 0 0; color: #b6a3ff; font-size: 0.85rem; }
+
+    .digits { max-height: 360px; overflow: auto; padding: 14px; border-radius: 12px; background: #0c0d12; color: #ddd4ff; font: 0.96rem/1.85 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    .digits-prefix { color: #f0f1f5; }
+    .note { margin: 14px 0 0; color: #9699a8; font-size: 0.82rem; line-height: 1.55; }
+    @media (max-width: 760px) {
+      body { padding: 24px 14px; }
+      .layout { grid-template-columns: 1fr; }
+      .panel { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">A procedural image experiment</div>
+      <h1>Pi, one pixel at a time.</h1>
+      <p>Watch the fractional part of Pi turn into an RGB image. Each new pixel appears beside Pi's decimal digits.</p>
+    </header>
+
+    <section class="layout" aria-label="Pi image and digits">
+      <article class="panel">
+        <h2>Pixels from Pi's binary fraction</h2>
+        <div class="canvas-wrap">
+          <canvas id="image" width="128" height="128" aria-label="Image built from the fractional digits of Pi"></canvas>
+        </div>
+        <div class="readout">
+          <span>Pixel <strong id="pixel-count">0 / 16,384</strong></span>
+          <span class="color-readout"><span class="swatch" id="swatch"></span><strong id="color">#000000</strong></span>
+        </div>
+        <progress id="progress" max="16384" value="0" aria-label="Image completion"></progress>
+        <div class="controls">
+          <button id="play" disabled>Start</button>
+          <button id="restart" class="secondary" disabled>Restart</button>
+          <label class="speed">Pixels per frame
+            <input id="speed" type="range" min="1" max="500" value="64" disabled>
+          </label>
+        </div>
+        <p class="status" id="status" role="status">Calculating Pi data…</p>
+      </article>
+
+      <article class="panel">
+        <h2>Decimal digits</h2>
+        <div class="digits" id="digits" aria-live="off"><span class="digits-prefix">3.</span></div>
+        <p class="note">The decimal digits advance in sync with the pixel reveal. Pixel colors themselves come from groups of three bytes in Pi's binary fraction—binary and decimal are two representations of the same number, not a one-digit-to-one-color conversion.</p>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("image");
+    const context = canvas.getContext("2d");
+    const playButton = document.getElementById("play");
+    const restartButton = document.getElementById("restart");
+    const speedInput = document.getElementById("speed");
+    const pixelCountOutput = document.getElementById("pixel-count");
+    const colorOutput = document.getElementById("color");
+    const swatch = document.getElementById("swatch");
+    const progress = document.getElementById("progress");
+    const status = document.getElementById("status");
+    const digitsOutput = document.getElementById("digits");
+    const pixelCount = canvas.width * canvas.height;
+
+    let pixels;
+    let decimalDigits;
+    let revealed = 0;
+    let playing = false;
+    let animationFrameId = 0;
+
+    function updateReadout() {
+      pixelCountOutput.textContent = `${revealed.toLocaleString()} / ${pixelCount.toLocaleString()}`;
+      progress.value = revealed;
+      const colorIndex = (revealed - 1) * 3;
+      const color = revealed === 0
+        ? "#000000"
+        : `#${pixels[colorIndex].toString(16).padStart(2, "0")}${pixels[colorIndex + 1].toString(16).padStart(2, "0")}${pixels[colorIndex + 2].toString(16).padStart(2, "0")}`;
+      colorOutput.textContent = color;
+      swatch.style.backgroundColor = color;
+      digitsOutput.replaceChildren(
+        Object.assign(document.createElement("span"), {
+          className: "digits-prefix",
+          textContent: "3."
+        }),
+        document.createTextNode(decimalDigits.slice(0, revealed))
+      );
+      digitsOutput.scrollTop = digitsOutput.scrollHeight;
+    }
+
+    function drawFrame() {
+      animationFrameId = 0;
+      if (!playing) return;
+
+      const end = Math.min(revealed + Number(speedInput.value), pixelCount);
+      for (let index = revealed; index < end; index += 1) {
+        const offset = index * 3;
+        const red = pixels[offset];
+        const green = pixels[offset + 1];
+        const blue = pixels[offset + 2];
+        context.fillStyle = `rgb(${red} ${green} ${blue})`;
+        context.fillRect(index % canvas.width, Math.floor(index / canvas.width), 1, 1);
+      }
+
+      revealed = end;
+      updateReadout();
+      if (revealed === pixelCount) {
+        playing = false;
+        playButton.textContent = "Start";
+        status.textContent = "Image complete.";
+        return;
+      }
+      animationFrameId = requestAnimationFrame(drawFrame);
+    }
+
+    playButton.addEventListener("click", () => {
+      if (playing) {
+        playing = false;
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+        playButton.textContent = "Continue";
+        status.textContent = "Paused.";
+        return;
+      }
+      if (revealed === pixelCount) {
+        revealed = 0;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        updateReadout();
+      }
+      playing = true;
+      playButton.textContent = "Pause";
+      status.textContent = "Rendering pixels…";
+      animationFrameId = requestAnimationFrame(drawFrame);
+    });
+
+    restartButton.addEventListener("click", () => {
+      playing = false;
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = 0;
+      revealed = 0;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      updateReadout();
+      playButton.textContent = "Start";
+      status.textContent = "Ready.";
+    });
+
+    async function fetchPiData() {
+      const endpoints = window.location.protocol === "file:"
+        ? ["http://127.0.0.1:8000/api/pi"]
+        : ["/api/pi", "http://127.0.0.1:8000/api/pi"];
+      let lastError;
+
+      for (const endpoint of endpoints) {
+        try {
+          const response = await fetch(endpoint);
+          if (!response.ok) throw new Error(`${endpoint} returned HTTP ${response.status}`);
+          return await response.json();
+        } catch (error) {
+          lastError = error;
+        }
+      }
+
+      throw new Error(
+        `Cannot reach the Pi server. Run "python web_server.py" and open http://127.0.0.1:8000/. ${lastError.message}`
+      );
+    }
+
+    fetchPiData()
+      .then((data) => {
+        canvas.width = data.width;
+        canvas.height = data.height;
+        progress.max = data.width * data.height;
+        pixels = Uint8Array.from(atob(data.pixels), (character) => character.charCodeAt(0));
+        decimalDigits = data.decimal_digits;
+        if (pixels.length !== progress.max * 3 || decimalDigits.length !== progress.max) {
+          throw new Error("The server returned incomplete Pi data.");
+        }
+        updateReadout();
+        playButton.disabled = false;
+        restartButton.disabled = false;
+        speedInput.disabled = false;
+        status.textContent = "Ready.";
+      })
+      .catch((error) => {
+        status.textContent = error.message;
+      });
+  </script>
+</body>
+</html>
