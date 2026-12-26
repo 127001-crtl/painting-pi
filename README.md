@@ -7,6 +7,16 @@ This function extracts the first (n) bytes of the fractional part of π using ar
 Rather than calculating individual decimal or hexadecimal digits, it calculates π as a high-precision numerical value, isolates its fractional component, and converts that fraction into a binary integer.
 The resulting integer is then represented as a sequence of bytes.
 The implementation uses `gmpy2`, a Python library providing efficient arbitrary-precision arithmetic through the GNU MP and MPFR libraries.
+### Installation
+```
+git clone https://github.com/127001-crtl/painting-pi.git
+cd painting-pi
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install gmpy2 numpy Pillow
+python web_server.py
+```
 
 ### The Mathematical Principle
 
